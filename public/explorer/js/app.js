@@ -36,7 +36,7 @@ const hideTip = () => tooltip.style("opacity", 0);
 // ---------------------------------------------------------------
 // Load
 // ---------------------------------------------------------------
-let CORE, CELLS, PLAYERS, P, TOP_ROWS;
+let CORE, CELLS, PLAYERS, P, TOP_ROWS, TOP_IDS;
 const teamCache = new Map(), teamRowsCache = new Map();
 const teamData = t => { if (!teamCache.has(t)) teamCache.set(t, d3.json(`${DATA}team/${t}.json`)); return teamCache.get(t); };
 
@@ -57,9 +57,13 @@ d3.json(DATA + "core.json").then(core => {
   P = new Map(PLAYERS.map(p => [p.id, p]));
   // "All teams": the 200 players with the most shots (more would pile up in the beeswarm)
   const vol = id => { const q = P.get(id); return q ? q.fga + q.fta : 0; };
-  TOP_ROWS = Object.keys(core.top).sort((a, b) => vol(b) - vol(a)).slice(0, 200).flatMap(id => playerRows(id, core.top[id]));
+  const topIds = Object.keys(core.top).sort((a, b) => vol(b) - vol(a)).slice(0, 200);
+  TOP_IDS = new Set(topIds);
+  TOP_ROWS = topIds.flatMap(id => playerRows(id, core.top[id]));
   setupFilters();
+  pickDefaultPlayer(); syncControls();
   render();
+  if (window.parent !== window) window.parent.postMessage({ type: "hh:ready" }, "*");
   let t;
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(render, 120); });
 }).catch(() => d3.select("#kpis").html('<div class="kpi">Could not load the data.</div>'));
@@ -83,9 +87,10 @@ function setupFilters() {
   const sel = d3.select("#f-team");
   sel.selectAll("option").data([["all", "All teams"], ...teams]).join("option").attr("value", d => d[0]).text(d => d[1]);
   sel.property("value", state.team);
-  sel.on("change", function () { state.team = this.value; render(); });
+  sel.on("change", function () { state.team = this.value; pickDefaultPlayer(); syncControls(); render(); });
 
   const label = p => `${p.name} (${p.team})`;
+  window.__label = label;
   // Player search: only names that START with what was typed ("a" -> A..., "ad" -> Ad...)
   const sorted = PLAYERS.slice().sort((a, b) => a.name.localeCompare(b.name));
   const inp = d3.select("#f-player"), box = d3.select("#player-suggest");
@@ -100,11 +105,13 @@ function setupFilters() {
     .attr("aria-selected", (d, i) => (i === active ? "true" : "false"));
   function suggest() {
     const q = inp.property("value").trim().toLowerCase();
-    if (!q) { hide(); if (state.player) { state.player = null; render(); } return; }
-    matches = sorted.filter(p => p.name.toLowerCase().startsWith(q));
+    if (!q) { hide(); return; }
+    // when a team is chosen, only that team's players are offered
+    const pool = state.team === "all" ? sorted : sorted.filter(p => p.tidx === +state.team);
+    matches = pool.filter(p => p.name.toLowerCase().startsWith(q));
     active = -1;
     box.html("").attr("hidden", null); inp.attr("aria-expanded", "true");
-    if (!matches.length) { box.append("li").attr("class", "none").text(`No player name starts with “${inp.property("value").trim()}”`); return; }
+    if (!matches.length) { box.append("li").attr("class", "none").text(`No ${state.team === "all" ? "" : CORE.teams[+state.team] + " "}player name starts with “${inp.property("value").trim()}”`); return; }
     matches.slice(0, MAX).forEach(p => {
       const li = box.append("li").attr("class", "opt").attr("role", "option").datum(p)
         .on("mousedown", e => { e.preventDefault(); pick(p); });
@@ -117,7 +124,7 @@ function setupFilters() {
   }
   inp.on("input", suggest)
     .on("focus", () => { if (inp.property("value") && !state.player) suggest(); })
-    .on("blur", () => setTimeout(hide, 120))
+    .on("blur", () => setTimeout(() => { hide(); syncControls(); }, 120))
     .on("keydown", e => {
       const n = Math.min(matches.length, MAX);
       if (box.attr("hidden") !== null || !n) return;
@@ -130,21 +137,63 @@ function setupFilters() {
 
   d3.select("#reset").on("click", () => {
     Object.assign(state, DEFAULTS);
-    d3.selectAll(".seg").each(function () {
-      const key = this.dataset.key;
-      d3.select(this).selectAll("button").classed("on", function () { return String(DEFAULTS[key]) === this.dataset.v; });
-    });
-    sel.property("value", "all");
-    d3.select("#f-player").property("value", ""); d3.select("#f-only").property("checked", false);
-    render();
+    pickDefaultPlayer(); syncControls(); setFocus(null); render();
   });
 
+  // clicking a dot (or picking a name) selects that player everywhere
   window.__selectPlayer = id => {
-    state.player = id;
-    d3.select("#f-player").property("value", id ? label(P.get(id)) : "");
-    render();
+    if (!id) return;
+    state.player = id; syncControls(); render();
   };
 }
+
+// The player shown when nobody has been picked: the one with the most shots
+// (in the chosen team, or overall), so the game-by-game panel is never empty.
+function pickDefaultPlayer() {
+  const OTHER = CORE.teams.length - 1;
+  const cur = state.player && P.get(state.player);
+  if (cur && (state.team === "all" || cur.tidx === +state.team)) return;
+  const pool = PLAYERS.filter(q => q.tidx !== OTHER && (state.team === "all" || q.tidx === +state.team));
+  state.player = pool.length ? pool.reduce((a, b) => (b.fga + b.fta > a.fga + a.fta ? b : a)).id : null;
+}
+
+// Put every control in line with `state` (used after a reset, a team change, or a story step).
+function syncControls() {
+  d3.selectAll(".seg").each(function () {
+    const key = this.dataset.key;
+    d3.select(this).selectAll("button").classed("on", function () { return String(state[key]) === this.dataset.v; });
+  });
+  d3.select("#f-team").property("value", state.team);
+  const p = state.player && P.get(state.player);
+  d3.select("#f-player").property("value", p ? window.__label(p) : "");
+  d3.select("#f-only").property("checked", !!state.only);
+  const teamName = state.team === "all" ? null : CORE.teams[+state.team];
+  const n = state.team === "all" ? PLAYERS.length : PLAYERS.filter(q => q.tidx === +state.team).length;
+  d3.select("label[for=f-player]").text(teamName ? `Find a ${teamName} player (${d3.format(",")(n)})` : `Find a player (${d3.format(",")(n)} with 30+ shots)`);
+}
+
+// Story mode: the page around this dashboard can set a view and spotlight one part of it.
+function setFocus(part) {
+  const all = ["#kpis", "#p-streak", "#p-players", "#p-detail"];
+  d3.selectAll(".kpi").classed("dim", false).classed("lit", false);
+  all.forEach(sel => d3.select(sel).classed("dim", false));
+  if (!part) return;
+  const spot = { raw: [1], chance: [2], effect: [3], chanceeffect: [2, 3], kpis: [0, 1, 2, 3] }[part];
+  if (spot) {
+    d3.selectAll(".kpi").classed("dim", (d, i) => !spot.includes(i)).classed("lit", (d, i) => spot.includes(i));
+    ["#p-streak", "#p-players", "#p-detail"].forEach(sel => d3.select(sel).classed("dim", true));
+  } else {
+    const target = { streak: "#p-streak", players: "#p-players", detail: "#p-detail" }[part];
+    all.forEach(sel => d3.select(sel).classed("dim", sel !== target));
+  }
+}
+window.addEventListener("message", e => {
+  const m = e.data;
+  if (!m || m.type !== "hh:view" || !CORE) return;
+  Object.assign(state, DEFAULTS, m.state || {});
+  if (state.team !== "all") state.team = String(state.team);
+  pickDefaultPlayer(); syncControls(); render().then(() => setFocus(m.focus || null));
+});
 
 // ---------------------------------------------------------------
 // Aggregation
@@ -220,12 +269,13 @@ async function render() {
   }
 
   renderKpis(rows, cmp, who);
-  renderStreakChart(byStreak, cmp);
+  renderStreakChart(byStreak, cmp, p && pRows && !only ? { p, rows: pRows.filter(passes) } : null);
 
   d3.select("#players-hint").text(state.team === "all"
     ? "The 200 players with the most shots. Pick a team to see all of its players. Bigger dots took more shots. Small dots are mostly luck."
     : `Every ${CORE.teams[+state.team]} player with enough shots. Bigger dots took more shots. Small dots are mostly luck. Click a dot to see that player's games.`);
-  renderPlayerChart(pr.filter(passes), P);
+  const swarm = (state.team === "all" && pRows && !TOP_IDS.has(p.id)) ? pr.concat(pRows) : pr;
+  renderPlayerChart(swarm.filter(passes), P);
   renderDetail(p, pRows ? pRows.filter(passes) : [], pGames);
 }
 
@@ -260,7 +310,8 @@ function sizeOf(sel) {
   return [Math.max(280, el.clientWidth), Math.max(180, el.clientHeight)];
 }
 
-function renderStreakChart(byStreak, cmp) {
+const PLAYER_MIN = 10;   // the selected player's own markers need at least this many shots per column
+function renderStreakChart(byStreak, cmp, sel) {
   const [W, H] = sizeOf("#streak-chart");
   const m = { top: 22, right: 16, bottom: 30, left: 58 };
   const w = W - m.left - m.right, h = H - m.top - m.bottom;
@@ -270,7 +321,9 @@ function renderStreakChart(byStreak, cmp) {
 
   const data = STREAKS.map(s => { const o = byStreak.get(s); return { s, ...o, thin: !(o.n >= MIN_SHOTS) }; });
   const x = d3.scaleBand().domain(STREAKS).range([0, w]).padding(0.12);
-  const ext = d3.max(data.filter(d => !d.thin), d => Math.max(Math.abs(d.act || 0) + (d.ci || 0), Math.abs(d.chance || 0))) || 5;
+  const pdata = sel ? STREAKS.map(s => ({ s, ...sum(sel.rows.filter(r => r.streak === s)) })).filter(d => d.n >= PLAYER_MIN) : [];
+  const ext0 = d3.max(data.filter(d => !d.thin), d => Math.max(Math.abs(d.act || 0) + (d.ci || 0), Math.abs(d.chance || 0))) || 5;
+  const ext = Math.max(ext0, Math.min(30, d3.max(pdata, d => Math.abs(d.act)) || 0));
   const y0 = d3.scaleLinear().domain([-Math.max(4, ext), Math.max(4, ext)]).nice().range([h, 0]);
   const [lo, hi] = y0.domain(); const y = v => y0(Math.max(lo, Math.min(hi, v)));
   y.domain = () => y0.domain(); y.ticks = (...a) => y0.ticks(...a); y.range = () => y0.range(); y.copy = () => y0.copy(); y.tickFormat = (...a) => y0.tickFormat(...a);
@@ -325,6 +378,19 @@ function renderStreakChart(byStreak, cmp) {
   col.append("text").attr("class", "lbl strong").attr("text-anchor", "start")
     .attr("x", d => cx(d.s) + 12).attr("y", d => y(d.act) + 4).text(d => fmtPts(d.act));
 
+  // the selected player: a dark diamond per column (her own shots vs. her own usual rate)
+  if (pdata.length) {
+    const dia = d3.symbol().type(d3.symbolDiamond).size(110);
+    const pg = g.append("g").attr("class", "psel");
+    pg.selectAll("path").data(pdata).join("path")
+      .attr("d", dia).attr("transform", d => `translate(${cx(d.s) - 26},${y(d.act)})`)
+      .attr("fill", C.ink).attr("stroke", "#fff").attr("stroke-width", 1.5)
+      .on("mousemove", (e, d) => tip(e, `<b>${sel.p.name}</b><br>${STREAK_LABEL[d.s]}: next shot went in ${fmtPct(d.pct)}% of ${d.n} shots<br>${fmtPts(d.act)} pts vs. her usual rate`))
+      .on("mouseleave", hideTip);
+    const lg = g.append("g").attr("transform", "translate(4,-8)");
+    lg.append("path").attr("d", dia).attr("transform", "translate(4,-4)").attr("fill", C.ink);
+    lg.append("text").attr("class", "lbl strong").attr("x", 14).attr("y", 0).text(`${sel.p.name} (her own shots)`);
+  }
   d3.select("#streak-title").text(`Next-shot accuracy after each streak, ${SHOT_WORD[state.shot]}`);
 }
 
@@ -403,13 +469,16 @@ function renderPlayerChart(rows, P) {
        Right after a miss: ${fmtPct(d.M.pct)}% of ${d.M.n} shots<br>
        ${d.diff >= 0 ? "Better" : "Worse"} after a make by ${Math.abs(d.diff).toFixed(1)} pts`))
     .on("mouseleave", hideTip)
-    .on("click", (e, d) => window.__selectPlayer(d.id === sel ? null : d.id));
+    .on("click", (e, d) => window.__selectPlayer(d.id));
 
   if (sel) {
     const d = nodes.find(q => q.id === sel);
     if (d) {
+      g.append("circle").attr("cx", d.x).attr("cy", d.y).attr("r", d.r + 7).attr("fill", "none")
+        .attr("stroke", C.ink).attr("stroke-width", 2).style("pointer-events", "none");
       const right = d.x < w - 120;
-      g.append("text").attr("class", "lbl strong").attr("x", d.x + (right ? d.r + 6 : -d.r - 6)).attr("y", d.y + 4)
+      g.append("text").attr("class", "lbl strong").attr("x", d.x + (right ? d.r + 11 : -d.r - 11)).attr("y", d.y + 4)
+        .style("paint-order", "stroke").style("stroke", "#fff").style("stroke-width", "4px")
         .attr("text-anchor", right ? "start" : "end").text(d.p.name);
     }
   }

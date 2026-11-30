@@ -28,81 +28,7 @@ function useTip() {
   return { ref, show, hide: () => setTip(null), node: tip && <div className="tip" style={{ left: tip.x, top: tip.y }} role="status">{tip.html}</div> }
 }
 
-/* ───────────── 1. Game + answer ───────────── */
-function Game({ sits, onDone, onSkip }) {
-  const [phase, setPhase] = useState('intro')
-  const [belief, setBelief] = useState(null)
-  const [rounds, setRounds] = useState([])
-  const [i, setI] = useState(0)
-  const [guess, setGuess] = useState(null)
-  const [log, setLog] = useState([])
-  const start = (b) => {
-    const pick = (kind, streak, n) => shuffle(sits.filter((s) => s.kind === kind && s.streak === streak)).slice(0, n)
-    setBelief(b)
-    setRounds(shuffle([...pick('fg', 'hot', 3), ...pick('fg', 'cold', 3), ...pick('ft', 'hot', 2), ...pick('ft', 'cold', 2)]))
-    setI(0); setGuess(null); setLog([]); setPhase('play')
-  }
-  const next = () => {
-    setLog([...log, { ...rounds[i], guess }])
-    if (i + 1 >= rounds.length) { setPhase('done'); onDone() } else { setI(i + 1); setGuess(null) }
-  }
-  if (phase === 'intro') return (
-    <div className="card">
-      <h3>Gut check first</h3>
-      <p>A player has just made three shots in a row. Is her next shot more likely to go in?</p>
-      <div className="btn-row">
-        <button className="btn" onClick={() => start('yes')}>Yes, she’s heating up</button>
-        <button className="btn" onClick={() => start('slight')}>Maybe slightly</button>
-        <button className="btn" onClick={() => start('no')}>No, it’s a myth</button>
-      </div>
-      <p className="caption" style={{ marginTop: 14 }}>Then predict 10 real shots, each taken right after three makes or three misses in a row.</p>
-    </div>
-  )
-  if (phase === 'play') {
-    const r = rounds[i], hot = r.streak === 'hot', done = guess !== null
-    const right = done && ((guess === 'make') === (r.made === 1))
-    return (
-      <div className="card" aria-live="polite">
-        <div className="progress">Shot {i + 1} of {rounds.length}</div>
-        <div className="shots" role="img" aria-label={`Her last three shots: ${hot ? 'three makes' : 'three misses'}`}>
-          {[0, 1, 2].map((k) => <div key={k} className={'dot ' + (hot ? 'made' : 'miss')}>{hot ? '✓' : '✕'}</div>)}
-          <div className="dot next">{done ? (r.made ? '✓' : '✕') : '?'}</div>
-        </div>
-        <div className="facts">
-          <span><b>{TYP[r.typ]}</b></span>
-          <span>Quarter <b>{r.period > 4 ? 'OT' : r.period}</b></span>
-          <span>Score margin <b>{r.margin}</b> pts</span>
-          <span>Her average on {r.kind === 'ft' ? 'free throws' : 'field goals'}: <b>{pct(r.base, 0)}</b></span>
-        </div>
-        {!done ? (
-          <div className="btn-row">
-            <button className="btn" onClick={() => setGuess('make')}>She makes it</button>
-            <button className="btn" onClick={() => setGuess('miss')}>She misses</button>
-          </div>
-        ) : (
-          <>
-            <div className="reveal">{r.made ? 'It went in.' : 'It missed.'} {right ? 'You got it.' : 'Not this time.'}</div>
-            <div className="btn-row"><button className="btn primary" onClick={next}>{i + 1 >= rounds.length ? 'See how you did' : 'Next shot'}</button></div>
-          </>
-        )}
-      </div>
-    )
-  }
-  const hotL = log.filter((l) => l.streak === 'hot'), coldL = log.filter((l) => l.streak === 'cold')
-  const rate = (a, f) => (a.length ? a.filter(f).length / a.length : 0)
-  const correct = log.filter((l) => (l.guess === 'make') === (l.made === 1)).length
-  const bTxt = { yes: 'You said a streak clearly helps.', slight: 'You said a streak helps a little.', no: 'You said the hot hand is a myth.' }[belief]
-  return (
-    <div className="card">
-      <div className="kicker">Your result</div>
-      <div className="bignum">{correct}/{log.length}</div>
-      <p style={{ marginTop: 10 }}>After three makes you called a make <strong>{pct(rate(hotL, (l) => l.guess === 'make'), 0)}</strong> of the time. After three misses, <strong>{pct(rate(coldL, (l) => l.guess === 'make'), 0)}</strong>. {bTxt}</p>
-      <p>Ten shots are mostly luck. The answer from 8.3 million shots is on the page behind this window.</p>
-      <div className="btn-row"><button className="btn primary" onClick={onSkip}>See the real answer</button><button className="btn" onClick={() => setPhase('intro')}>Play again</button></div>
-    </div>
-  )
-}
-
+/* ───────────── Answer ───────────── */
 function Answer({ H }) {
   const ft = H.ft, fg = H.fg
   return (
@@ -121,17 +47,72 @@ function Answer({ H }) {
   )
 }
 
-function GameModal({ sits, onClose }) {
+/* ───────────── Guided walkthrough (drives the dashboard below) ───────────── */
+const pct1 = (v) => (v * 100).toFixed(1) + '%'
+function storySteps(H, S) {
+  const pu = String(S.purdue), f = S.pur_ft, g = S.pur_fg, pl = S.pur_players_fg, all = S.all_players_fg
+  const allPct = Math.round(all.better / (all.better + all.worse) * 100)
+  return [
+    { title: 'All 8.3 million shots', view: {}, focus: 'kpis',
+      text: <>After three made free throws in a row, players hit the next one <b>{sgn(H.ft.effect)} points</b> more often than chance explains. For field goals there is no real difference (<b>{sgn(H.fg.effect)}</b>, within chance).</> },
+    { title: 'Take Purdue', view: { team: pu, shot: 'FT', k: 3 }, focus: 'raw',
+      text: <>Purdue players made <b>{pct1(f.pH)}</b> of free throws after three straight makes but only <b>{pct1(f.pM)}</b> after three straight misses. Even compared with each shooter’s own average, the gap is <b>{sgn(f.raw)} points</b>. It looks like a hot hand.</> },
+    { title: 'Most of it is chance', view: { team: pu, shot: 'FT', k: 3 }, focus: 'chanceeffect',
+      text: <>Reshuffle Purdue’s games and the same counting already gives <b>{sgn(f.chance)} points</b>. What is left is <b>{sgn(f.effect)}</b>, well inside its ± {f.ci.toFixed(1)} range: it could be noise.</> },
+    { title: 'Streak by streak', view: { team: pu, shot: 'FG', k: 3 }, focus: 'streak',
+      text: <>For field goals, each column shows how Purdue players shoot after a streak, compared with their usual rate. After makes and after misses they land at about the same level, within a point of normal.</> },
+    { title: 'Player by player', view: { team: pu, shot: 'FG', k: 3 }, focus: 'players',
+      text: <><b>{pl.better}</b> Purdue players shot better right after a make and <b>{pl.worse}</b> shot worse. Across all teams it is {allPct}% vs. {100 - allPct}%, so one team’s split is mostly luck. Click any dot to see that player’s games.</> },
+    { title: 'Your turn', view: {}, focus: null,
+      text: <>Pick any team, shot type, game situation or player. Every number below is recomputed from the shots you select.</> },
+  ]
+}
+
+function Story({ H, S, frameRef }) {
+  const steps = storySteps(H, S)
+  const [i, setI] = useState(0)
+  const [ready, setReady] = useState(false)
+  const boxRef = useRef(null)
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = '' }
-  }, [onClose])
+    const on = (e) => { if (e.data && e.data.type === 'hh:ready') setReady(true) }
+    window.addEventListener('message', on)
+    return () => window.removeEventListener('message', on)
+  }, [])
+  useEffect(() => {
+    if (!ready || !frameRef.current) return
+    const st = steps[i]
+    frameRef.current.contentWindow.postMessage({ type: 'hh:view', state: st.view, focus: st.focus }, '*')
+  }, [i, ready]) // eslint-disable-line
+  const go = (n) => {
+    setI(n)
+    // keep the part being explained in view: the top of the dashboard for the number cards, further down for the charts
+    const f = steps[n].focus
+    const frame = frameRef.current, box = boxRef.current
+    if (!frame || !box) return
+    const navH = 64, boxH = box.offsetHeight
+    const offset = f === 'streak' || f === 'players' ? 150 : 0
+    const top = f && offset ? frame.getBoundingClientRect().top + window.scrollY + offset - navH - boxH - 8
+      : box.getBoundingClientRect().top + window.scrollY - navH - 8
+    window.scrollTo({ top, behavior: 'smooth' })
+  }
+  const st = steps[i]
   return (
-    <div className="modal-bg" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Predict 10 real shots">
-        <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
-        <Game sits={sits} onDone={() => {}} onSkip={onClose} />
+    <div className="story" ref={boxRef} aria-live="polite">
+      <div className="story-steps" role="tablist" aria-label="Walkthrough steps">
+        {steps.map((x, k) => (
+          <button key={k} role="tab" aria-selected={k === i} className={k === i ? 'on' : k < i ? 'seen' : ''} onClick={() => go(k)}>
+            <span className="n">{k + 1}</span><span className="t">{x.title}</span>
+          </button>
+        ))}
+      </div>
+      <div className="story-body">
+        <p className="story-text"><b className="story-title">{st.title}.</b> {st.text}</p>
+        <div className="story-nav">
+          <button className="textlink" disabled={i === 0} onClick={() => go(i - 1)}>← Back</button>
+          {i < steps.length - 1
+            ? <button className="btn primary" onClick={() => go(i + 1)}>Next →</button>
+            : <button className="textlink" onClick={() => go(0)}>Start the walkthrough again</button>}
+        </div>
       </div>
     </div>
   )
@@ -233,15 +214,15 @@ function Method({ H }) {
 /* ───────────── Page shell ───────────── */
 export default function App() {
   const [H, setH] = useState(null)
-  const [sits, setSits] = useState(null)
+  const [S, setS] = useState(null)
+  const frameRef = useRef(null)
   const [err, setErr] = useState(false)
-  const [game, setGame] = useState(false)
   const readHash = () => { const n = parseInt((window.location.hash || '').replace(/\D/g, ''), 10); return n === 2 ? 1 : 0 }
   const [ch, setCh] = useState(readHash)
 
   useEffect(() => {
-    Promise.all([fetch('./data/dash/headline.json').then((r) => r.json()), fetch('./data/situations.json').then((r) => r.json())])
-      .then(([a, b]) => { setH(a); setSits(b) }).catch(() => setErr(true))
+    Promise.all([fetch('./data/dash/headline.json').then((r) => r.json()), fetch('./data/dash/story.json').then((r) => r.json())])
+      .then(([a, b]) => { setH(a); setS(b) }).catch(() => setErr(true))
   }, [])
 
   const CH = [{ t: 'Explore' }, { t: 'What it means' }]
@@ -256,7 +237,6 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const closeGame = useCallback(() => setGame(false), [])
 
   if (err) return <div className="wrap"><p style={{ paddingTop: 80 }}>Could not load the data files.</p></div>
   if (!H) return <div className="wrap"><p style={{ paddingTop: 80 }}>Loading 8.3 million shots…</p></div>
@@ -280,19 +260,19 @@ export default function App() {
           <header className="hero">
             <div className="kicker">NCAA women’s basketball · 8.3 million shots · 2006–2026</div>
             <h1>Is the hot hand real?</h1>
-            <p className="lede">Do players shoot better right after a streak of makes, or is it a trick of the mind? Here is the answer, and every shot behind it.</p>
+            <p className="define"><b>The hot hand</b> is the idea that a player who has just made several shots in a row is more likely to make the next one.</p>
             <Answer H={H} />
             <div className="btn-row">
-              <button className="btn gold" onClick={() => setGame(true)}>🏀 Test your gut first (10 shots)</button>
-              <button className="btn" onClick={() => document.getElementById('explorer')?.scrollIntoView({ behavior: 'smooth' })}>Explore the data ↓</button>
+              <button className="btn primary" onClick={() => document.getElementById('explorer')?.scrollIntoView({ behavior: 'smooth' })}>See how we got there ↓</button>
             </div>
           </header>
           <div className="wide-head" id="explorer">
-            <h2 className="explore-h">Explore it yourself</h2>
-            <p className="lede-sm">Every number is recomputed from the shots that pass your filters. Try Purdue, a shot type, or a single player.</p>
+            <h2 className="explore-h">How to read it, with Purdue</h2>
+            <p className="lede-sm">Follow six short steps, then explore any team or player yourself. The conclusions come from all teams; Purdue is just the example.</p>
             <a className="linkbtn" href="./explorer/index.html" target="_blank" rel="noopener">Open full screen ↗</a>
           </div>
-          <iframe className="explorer" src="./explorer/index.html" title="Hot Hand Explorer: filter 8.3 million shots by shot type, streak, score, half, team and player" />
+          {S && <Story H={H} S={S} frameRef={frameRef} />}
+          <iframe ref={frameRef} className="explorer" src="./explorer/index.html" title="Hot Hand Explorer: filter 8.3 million shots by shot type, streak, score, half, team and player" />
         </main>
       ) : (
         <main className="wrap chapter" key={ch}>
@@ -309,7 +289,6 @@ export default function App() {
           <button className="textlink" onClick={() => go(0)}>← Back to Explore</button>
         </footer>
       )}
-      {game && <GameModal sits={sits} onClose={closeGame} />}
     </div>
   )
 }

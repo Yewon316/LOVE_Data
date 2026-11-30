@@ -1,0 +1,53 @@
+{
+ "all_ft": {
+  "pH": 0.7725,
+  "pM": 0.6243,
+  "raw": 1.91,
+  "chance": 1.02,
+  "effect": 0.89,
+  "ci": 0.74,
+  "nH": 231630,
+  "nM": 17372,
+  "clear": true
+ },
+ "pur_ft": {
+  "pH": 0.817,
+  "pM": 0.5645,
+  "raw": 13.4,
+  "chance": 8.88,
+  "effect": 4.52,
+  "ci": 12.51,
+  "nH": 1377,
+  "nM": 62,
+  "clear": false
+ },
+ "pur_fg": {
+  "pH": 0.4325,
+  "pM": 0.4021,
+  "raw": 0.75,
+  "chance": 1.71,
+  "effect": -0.96,
+  "ci": 2.93,
+  "nH": 1570,
+  "nM": 3621,
+  "clear": false
+ },
+ "pur_fg_cols": {
+  "-3": -0.8,
+  "-2": 0.3,
+  "-1": -0.0,
+  "1": 0.4,
+  "2": 0.7,
+  "3": -0.0
+ },
+ "pur_players_fg": {
+  "better": 42,
+  "worse": 25
+ },
+ "pur_default": "Abbey Ellis",
+ "all_players_fg": {
+  "better": 10035,
+  "worse": 11160
+ },
+ "purdue": 288
+}

@@ -370,3 +370,28 @@ ul.method { list-style: none; padding: 0; margin: 0; }
 ul.method li { font-size: 15.5px; color: var(--text-secondary); padding: 8px 0; }
 ul.method b { color: var(--text-primary); }
 .credit { margin-top: 18px; }
+
+/* definition line + guided walkthrough */
+.hero .define { max-width: 720px; margin: 0 auto 18px; font-size: 18px; color: var(--text-primary); }
+.story { position: sticky; top: 64px; z-index: 15; max-width: 1480px; margin: 0 auto 10px; background: #fff;
+  border: 1px solid var(--grid); border-radius: 1px; box-shadow: 0 6px 18px rgba(36, 18, 47, .08); }
+.story-steps { display: flex; gap: 2px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; }
+.story-steps::-webkit-scrollbar { display: none; }
+.story-steps button { font: inherit; font-size: 13.5px; background: none; border: 0; color: var(--text-muted); cursor: pointer;
+  padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 1px; }
+.story-steps .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11.5px; font-weight: 700; }
+.story-steps button.seen { color: var(--text-secondary); }
+.story-steps button.on { color: var(--text-primary); font-weight: 700; background: var(--surface-2); }
+.story-steps button.on .n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.story-body { display: flex; align-items: center; gap: 12px 24px; padding: 10px 18px 14px; flex-wrap: wrap; }
+.story-text { flex: 1; min-width: 280px; margin: 0; font-size: 16.5px; line-height: 1.5; color: var(--text-secondary); }
+.story-text b { color: var(--text-primary); }
+.story-title { font-family: var(--serif); font-weight: 850; font-variation-settings: "wdth" 75; font-size: 19px; }
+.story-nav { display: flex; align-items: center; gap: 14px; }
+.story-nav .textlink:disabled { opacity: .3; cursor: default; text-decoration: none; }
+@media (max-width: 760px) {
+  .story { top: 56px; }
+  .story-steps .t { display: none; }
+  .story-steps button.on .t { display: inline; }
+  .story-text { font-size: 15px; }
+}

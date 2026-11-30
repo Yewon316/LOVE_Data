@@ -256,3 +256,9 @@ h1 { letter-spacing: 0.01em; }
 .d-stats { row-gap: 8px; }
 /* no bar-style accents: drop the thick dark stripe between filters and results */
 .filters { border-right: 0; }
+
+/* story mode: the rest of the dashboard steps back while one part is explained */
+#kpis, #p-streak, #p-players, #p-detail, .kpi { transition: opacity .35s ease; }
+.dim { opacity: .28; }
+
+@media (prefers-reduced-motion: reduce) { #kpis, #p-streak, #p-players, #p-detail, .kpi { transition: none; } }
