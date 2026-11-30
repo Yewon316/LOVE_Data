@@ -175,16 +175,15 @@ function syncControls() {
 // Story mode: the page around this dashboard can set a view and spotlight one part of it.
 function setFocus(part) {
   const all = ["#kpis", "#p-streak", "#p-players", "#p-detail"];
-  d3.selectAll(".kpi").classed("dim", false).classed("lit", false);
-  all.forEach(sel => d3.select(sel).classed("dim", false));
+  d3.selectAll(".kpi").classed("lit", false);
+  all.forEach(sel => d3.select(sel).classed("lit", false));
   if (!part) return;
   const spot = { raw: [1], chance: [2], effect: [3], chanceeffect: [2, 3], kpis: [0, 1, 2, 3] }[part];
   if (spot) {
-    d3.selectAll(".kpi").classed("dim", (d, i) => !spot.includes(i)).classed("lit", (d, i) => spot.includes(i));
-    ["#p-streak", "#p-players", "#p-detail"].forEach(sel => d3.select(sel).classed("dim", true));
+    if (part !== "kpis") d3.selectAll(".kpi").classed("lit", (d, i) => spot.includes(i));
   } else {
     const target = { streak: "#p-streak", players: "#p-players", detail: "#p-detail" }[part];
-    all.forEach(sel => d3.select(sel).classed("dim", sel !== target));
+    d3.select(target).classed("lit", true);
   }
 }
 window.addEventListener("message", e => {
