@@ -395,3 +395,8 @@ ul.method b { color: var(--text-primary); }
   .story-steps button.on .t { display: inline; }
   .story-text { font-size: 15px; }
 }
+
+/* buttons: flat, square, dark ink instead of purple pills */
+.btn { border-radius: 1px; border-width: 1px; }
+.btn.primary { background: var(--text-primary); border-color: var(--text-primary); color: #fff; }
+.btn.primary:hover, .btn.primary:focus-visible { background: transparent; border-color: var(--text-primary); color: var(--text-primary); opacity: 1; }
