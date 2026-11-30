@@ -258,6 +258,6 @@ h1 { letter-spacing: 0.01em; }
 .filters { border-right: 0; }
 
 /* story mode: nothing is faded; the part being explained gets a thin outline */
-.lit { outline: 2px solid var(--miss); outline-offset: 2px; }
+.lit { outline: 4px solid var(--miss); outline-offset: 3px; }
 
 

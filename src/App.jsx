@@ -268,7 +268,7 @@ export default function App() {
           </header>
           <div className="wide-head" id="explorer">
             <h2 className="explore-h">How to read it, with Purdue</h2>
-            <p className="lede-sm">Follow six short steps, then explore any team or player yourself. The conclusions come from all teams; Purdue is just the example.</p>
+            <p className="lede-sm">Six steps with Purdue as the example, then explore freely.</p>
             <a className="linkbtn" href="./explorer/index.html" target="_blank" rel="noopener">Open full screen ↗</a>
           </div>
           {S && <Story H={H} S={S} frameRef={frameRef} />}
